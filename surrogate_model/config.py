@@ -1,40 +1,27 @@
-"""
-Configuration for the surrogate model. I'm gonna use Gaussian Process Regression (GPR).
+from pathlib import Path
 
-The config file will contain the hyperparameters for the GPR model, as well as any other relevant settings
+# folder w the case files, this makes it easy to run the code from any directory
+DATA_DIR = Path(__file__).parent 
+OUTPUT_DIR = DATA_DIR / 'outputs'
 
-Other files will be used to load the data, train the model, and make predictions. The config file will be imported into those files to access the hyperparameters and settings
+# case001.csv thru case019.csv
+FILE = 'fields/case_{:03d}.csv'
 
-"""
+# column names, salinity in g/L
+X, Z, S = 'x', 'z', 'salinity'
+LSE = 'land_surface_elevation'
 
+TRANSITION_NODE_X = 100
+UPLAND_NODE_X = 200
 
-class Config:
-    #default parameter values
-    def __init__(self):
-        # Hyperparameters for the GPR model
-        self.kernel = "RBF"  #radial Basis Function kernel
-        self.alpha = 1e-10  # noise level
-        self.n_restarts_optimizer = 10  #number of restarts for optimizer
+LSE_DIFFERENCE = 'lse_difference'
 
-        # Other settings
-        self.random_state = 322  #random seed for reproducibility
+CASES = range(0, 20)
 
-    #return params. as dict.
-    def get_config(self):
-        return {
-            "kernel": self.kernel,
-            "alpha": self.alpha,
-            "n_restarts_optimizer": self.n_restarts_optimizer,
-            "random_state": self.random_state
-        }
+#which sim should I plot? (0-19)
+TEST_CASE = 0
 
-    #option to set params. myself
-    def set_config(self, kernel = None, alpha = None, n_restarts_optimizer = None, random_state = None, verbose = None):
-        if kernel is not None:
-            self.kernel = kernel
-        if alpha is not None:
-            self.alpha = alpha
-        if n_restarts_optimizer is not None:
-            self.n_restarts_optimizer = n_restarts_optimizer
-        if random_state is not None:
-            self.random_state = random_state
+# plant salinity limit, g/L
+LIMIT = 2.0                       
+
+FEATURES = [X, Z, LSE, LSE_DIFFERENCE]

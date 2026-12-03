@@ -1,34 +1,17 @@
-"""
-Load all simulation field CSV files
-"""
-
-from pathlib import Path
-
 import pandas as pd
 
-#location of my data, for now it's the fields data from autohgs outputs that I've imported here
-#NOTE: In future, add workflow for automatically loading fields data here?
-FIELDS_DIR = Path(__file__).resolve().parents[1] / "autohgs" / "fields"
+#load config data
+from config import DATA_DIR, FILE, X, Z, S, CASES
+from preprocessing import add_features
 
-#load data func.
-def load_data(data_dir = FIELDS_DIR):
-    # files from fields_dir
-    files = sorted(Path(data_dir).glob("case_*.csv"))
-    #file not found error if no csvs exist, shouldn't be an issue
-    if not files:
-        raise FileNotFoundError(f"No case CSV files found in {data_dir}")
 
-    #init. frames list
-    frames = []
-    #for loop to load all files
-    for file in files:
-        #add to frame
-        frame = pd.read_csv(file)
-
-        #file.stem is the filename without the extension
-        frame["case_id"] = file.stem
-        #add frame to frames list
-        frames.append(frame)
-
-    #return my list
-    return pd.concat(frames, ignore_index = True)
+# load all dfs
+def load_data():
+    dfs = {}
+    for i in CASES:
+        #load the csv file for each case and add features
+        #i dont need to clean data bc it is syntehtically generated and has no missing values
+        df = pd.read_csv(DATA_DIR / FILE.format(i))
+        #add features to the dataframe
+        dfs[i] = add_features(df)
+    return dfs

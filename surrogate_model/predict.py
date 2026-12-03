@@ -1,11 +1,16 @@
-"""Predict a salt-front position from a new LSE profile."""
+import numpy as np
 
-from .preprocessing import profile_to_features
+from config import OUTPUT_DIR, FEATURES, OUTPUT_DIR
+from preprocessing import make_grid, to_grid
 
 
-def predict_salt_front(model, lse_profile):
-    features = profile_to_features(lse_profile)
-    expected_columns = list(model.feature_names_in_)
-    if list(features.columns) != expected_columns:
-        raise ValueError("LSE profile must use the same x coordinates as the training data")
-    return float(model.predict(features)[0])
+def predict_case(model, df):
+    return model.predict(df[FEATURES])
+
+
+# the predicted salinity matrix (rows = z, columns = x)
+def save_matrix(df, pred, case):
+    Xg, Zg, above_ground = make_grid(df)
+    matrix = to_grid(df, pred, Xg, Zg, above_ground)
+    np.savetxt(OUTPUT_DIR / f"case{case:03d}_predicted_salinity.csv", matrix, delimiter=",")
+    return matrix
