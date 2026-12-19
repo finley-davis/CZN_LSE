@@ -1,75 +1,66 @@
-"""Build one LSE-profile input and one salt-front target per simulation."""
-
+import numpy as np
 import pandas as pd
+from scipy.interpolate import griddata
 
-from .data import load_data
-
-SALT_FRONT_THRESHOLD = 17.5
-
-
-def profile_to_features(profile):
-    required = {"x", "land_surface_elevation"}
-    if not required.issubset(profile.columns):
-        raise ValueError(f"LSE profile must contain columns: {sorted(required)}")
-    if profile[["x", "land_surface_elevation"]].isna().any().any():
-        raise ValueError("LSE profile contains missing x or elevation values")
-
-    elevations_per_x = profile.groupby("x")["land_surface_elevation"].nunique()
-    if elevations_per_x.gt(1).any():
-        raise ValueError("Each x must have exactly one land-surface elevation")
-
-    elevations = profile.groupby("x")["land_surface_elevation"].first().sort_index()
-    features = {f"lse_at_x_{x:g}": elevation for x, elevation in elevations.items()}
-    return pd.DataFrame([features])
+from config import (
+    LSE,
+    LSE_DIFFERENCE,
+    TRANSITION_NODE_X,
+    UPLAND_NODE_X,
+    X,
+    Z,
+)
 
 
-def _salt_front_x(simulation, threshold=SALT_FRONT_THRESHOLD):
-    if simulation["salinity"].isna().any():
-        raise ValueError("Simulation contains missing salinity values")
+#Land surface = highest z in each slice of x
+def land_surface(x, z, nbins = 100):
+    edges = np.linspace(x.min(), x.max(), nbins + 1)
+    idx = np.clip(np.digitize(x, edges) - 1, 0, nbins - 1)
+    top = pd.Series(z).groupby(idx).max()
+    centers = (edges[:-1] + edges[1:]) / 2
+    return np.interp(x, centers[top.index], top.values)
 
-    salinity_by_x = simulation.groupby("x")["salinity"].max().sort_index()
-    crossings = []
-    points = list(salinity_by_x.items())
-    for (left_x, left_salinity), (right_x, right_salinity) in zip(
-        points, points[1:]
-    ):
-        if left_salinity >= threshold and right_salinity < threshold:
-            crossing = left_x + (
-                (threshold - left_salinity)
-                * (right_x - left_x)
-                / (right_salinity - left_salinity)
-            )
-            crossings.append(crossing)
 
-    if not crossings:
+def add_features(df):
+    x, z = df[X].to_numpy(), df[Z].to_numpy()
+    df["surface"] = land_surface(x, z)
+    df["depth"] = df["surface"] - z
+
+    transition_lse = df.loc[
+        np.isclose(df[X], TRANSITION_NODE_X), LSE
+    ].dropna().unique()
+    upland_lse = df.loc[
+        np.isclose(df[X], UPLAND_NODE_X), LSE
+    ].dropna().unique()
+    if len(transition_lse) != 1:
         raise ValueError(
-            f"No inland salinity crossing found for the {threshold:g} PSU threshold"
+            f"Expected one LSE value at transition node x={TRANSITION_NODE_X}; "
+            f"found {len(transition_lse)}"
         )
-    return max(crossings)
+    if len(upland_lse) != 1:
+        raise ValueError(
+            f"Expected one LSE value at upland node x={UPLAND_NODE_X}; "
+            f"found {len(upland_lse)}"
+        )
+
+    df[LSE_DIFFERENCE] = upland_lse[0] - transition_lse[0]
+    return df
 
 
-def preprocess_data(data_dir=None):
-    data = load_data() if data_dir is None else load_data(data_dir)
-    feature_rows = []
-    front_positions = []
-    expected_columns = None
+def make_grid(df, n = 200):
+    x, z = df[X].to_numpy(), df[Z].to_numpy()
+    #create a grid of points to interpolate the data onto
+    xi = np.linspace(min(x), max(x), n)
+    zi = np.linspace(min(z), max(z), n)
+    #meshgrid creates a rectangular grid out of an array of x values and an array of y values
+    Xg, Zg = np.meshgrid(xi, zi)
+    order = np.argsort(x)
+    above_ground = Zg > np.interp(Xg, x[order], df['surface'].to_numpy()[order])
+    return Xg, Zg, above_ground
 
-    for case_id, simulation in data.groupby("case_id", sort=True):
-        if "time_days" in simulation and simulation["time_days"].nunique() != 1:
-            raise ValueError(
-                f"{case_id} contains multiple times; select one simulation time first"
-            )
 
-        features = profile_to_features(simulation)
-        columns = list(features.columns)
-        if expected_columns is None:
-            expected_columns = columns
-        elif columns != expected_columns:
-            raise ValueError(f"{case_id} uses a different x grid")
-
-        feature_rows.append(features)
-        front_positions.append(_salt_front_x(simulation))
-
-    X = pd.concat(feature_rows, ignore_index=True)
-    y = pd.Series(front_positions, name="salt_front_x")
-    return X, y
+#doing linear interp. on the grid of points to get the values at those points
+def to_grid(df, values, Xg, Zg, above_ground):
+    Dg = griddata((df[X], df[Z]), values, (Xg, Zg), method = 'linear')
+    Dg[above_ground] = np.nan
+    return Dg
