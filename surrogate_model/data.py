@@ -25,10 +25,10 @@ def load_data(data_dir = FIELDS_DIR):
         #add to frame
         frame = pd.read_csv(file)
 
-        #file.stem is the filename without the extension
+        #file.stem is the filename without the  
         frame["case_id"] = file.stem
         #add frame to frames list
         frames.append(frame)
 
-    #return my list
+    #return my list 
     return pd.concat(frames, ignore_index = True)
