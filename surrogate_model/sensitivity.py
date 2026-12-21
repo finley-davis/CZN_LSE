@@ -6,6 +6,7 @@ from sklearn.ensemble import RandomForestRegressor
 from config import FEATURES, OUTPUT_DIR, S
 from data import load_data
 
+#doc: https://scikit-learn.org/stable/modules/generated/sklearn.ensemble.RandomForestRegressor.html
 
 BASE_PARAMETERS = {
     'n_estimators': 100,
@@ -13,8 +14,8 @@ BASE_PARAMETERS = {
     'max_features': 1.0,
 }
 PARAMETER_VALUES = {
-    'n_estimators': [50, 100, 200],
-    'min_samples_leaf': [1, 5, 10],
+    'n_estimators': [10, 50, 75, 100, 200],
+    'min_samples_leaf': [1, 3, 5, 7, 10],
     'max_features': [0.5, 1.0],
 }
 
@@ -66,7 +67,7 @@ def run_sensitivity_test():
     )
     for ax, (parameter, values) in zip(axes, results.items()):
         x_values, mean_rmses, std_rmses = zip(*values)
-        ax.errorbar(x_values, mean_rmses, yerr = std_rmses, marker = 'o', capsize = 4)
+        ax.errorbar(x_values, mean_rmses, marker = 'o', capsize = 4, yerr = std_rmses)
         ax.axhline(
             baseline_mean,
             color = 'gray',
@@ -79,9 +80,9 @@ def run_sensitivity_test():
         ax.legend()
 
     axes[0].set_ylabel('Mean held-out RMSE (g/L)')
-    fig.savefig(OUTPUT_DIR / 'rf_parameter_sensitivity.png', dpi = 300)
+    fig.savefig(OUTPUT_DIR / 'rf_parameter_sensitivity_wstd.png', dpi = 300)
     plt.close(fig)
-    print(f'\nPlot saved to {OUTPUT_DIR / "rf_parameter_sensitivity.png"}')
+    print(f'\nPlot saved to {OUTPUT_DIR / "rf_parameter_sensitivity_wstd.png"}')
 
 
 if __name__ == '__main__':
